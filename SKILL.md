@@ -1,6 +1,6 @@
 ---
 name: tech-visualizer
-description: 生成深色技术风、状态机驱动的交互式 HTML/SVG 原理动画并写入 demos/ 目录。当用户要求可视化技术概念、算法、网络协议、分布式系统流程或新建演示页面时触发。
+description: 生成暖米色技术风、状态机驱动的交互式 HTML/SVG 原理动画并写入 demos/ 目录。当用户要求可视化技术概念、算法、网络协议、分布式系统流程或新建演示页面时触发。
 ---
 
 # Tech Visualizer Skill
@@ -45,6 +45,8 @@ description: 生成深色技术风、状态机驱动的交互式 HTML/SVG 原理
 - 严禁外部 CDN 脚本、样式或网络图片；严禁嵌套 `setTimeout` 链（播放计时由 `shared/player.js` 统一接管）。
 - 站内引用一律使用相对路径（`../shared/theme.css`、`../shared/player.js`），禁止 `/` 开头。
 - 严禁在演示文件里复制播放器控制逻辑（快捷键、倍速、步骤条）；统一复用 `shared/player.js`。
+- 配色统一使用 `shared/theme.css` 的 CSS 变量（暖纸色背景 + 陶土橙强调），禁止在演示里写死深色主题。
+- 播放器控制条由 `shared/player.js` 固定挂载在视口底部；演示文件不要自行实现固定定位的控制条。
 - 严禁手改 `manifest.json`；它由 `scripts/build.mjs` 生成。
 - 不得引入任何 npm 运行时依赖；构建脚本只用 Node 内置模块。
 

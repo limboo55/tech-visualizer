@@ -2,7 +2,7 @@
   "name": "tech-visualizer",
   "version": "0.1.0",
   "private": true,
-  "description": "深色技术风、状态机驱动的交互式 HTML/SVG 原理动画",
+  "description": "暖米色技术风、状态机驱动的交互式 HTML/SVG 原理动画",
   "scripts": {
     "build": "node scripts/build.mjs --dist",
     "check": "node scripts/build.mjs",
