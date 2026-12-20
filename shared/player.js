@@ -94,9 +94,21 @@
 
   panel.appendChild(head);
   panel.appendChild(desc);
-  panel.appendChild(progress);
-  panel.appendChild(controls);
-  panel.appendChild(dots);
+
+  var dock = create("div", "player-dock");
+  dock.setAttribute("role", "region");
+  dock.setAttribute("aria-label", "播放器控制");
+
+  var dockHead = create("div", "player-dock-head");
+  var dockIndex = create("span", "player-dock-index", "");
+  var dockTitle = create("span", "player-dock-title", "");
+  dockHead.appendChild(dockIndex);
+  dockHead.appendChild(dockTitle);
+
+  dock.appendChild(dockHead);
+  dock.appendChild(progress);
+  dock.appendChild(controls);
+  dock.appendChild(dots);
 
   if (stage) {
     var stageWrap = create("div", "player-stage");
@@ -110,6 +122,7 @@
     app.insertBefore(topbar, app.firstChild);
   }
   app.appendChild(panel);
+  app.appendChild(dock);
 
   if (isEmbed) document.body.classList.add("is-embed");
 
@@ -189,6 +202,8 @@
       kicker.textContent = "NO STEPS";
       title.textContent = "这个演示还没有配置步骤";
       desc.textContent = "请在 DEMO_CONFIG.steps 中补充至少一个步骤。";
+      dockIndex.textContent = "0 / 0";
+      dockTitle.textContent = "未配置步骤";
       progressBar.style.width = "0%";
       return;
     }
@@ -197,6 +212,8 @@
     kicker.textContent = "STEP " + (state.index + 1) + " / " + steps.length;
     title.textContent = step.title || "";
     desc.textContent = step.desc || "";
+    dockIndex.textContent = state.index + 1 + " / " + steps.length;
+    dockTitle.textContent = (step.title || "").replace(/^\d+\.\s*/, "");
 
     var pct = ((state.index + 1) / steps.length) * 100;
     progressBar.style.width = pct + "%";
