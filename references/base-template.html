@@ -1,0 +1,90 @@
+<!-- META { "slug": "example-slug", "title": "示例演示", "category": "示例", "summary": "一句话说明这个演示讲什么。", "date": "2026-12-20" } -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>示例演示</title>
+  <link rel="stylesheet" href="../shared/theme.css" />
+</head>
+<body>
+  <div id="app">
+    <svg id="stage" class="diagram" viewBox="0 0 1000 560" role="img" aria-labelledby="stage-title stage-desc">
+      <title id="stage-title">示例演示</title>
+      <desc id="stage-desc">两个节点之间的状态变化示例。</desc>
+
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path class="arrow-neutral" d="M 0 0 L 10 5 L 0 10 z" />
+        </marker>
+      </defs>
+
+      <!-- 持久化连线：只切 class，不重建 DOM -->
+      <path id="edge-a-b" class="edge" d="M420 280 L580 280" marker-end="url(#arrow)" />
+
+      <!-- 持久化节点：状态写在 data-state 上 -->
+      <g class="node" id="node-a" data-state="follower" transform="translate(380 280)">
+        <circle class="pulse" r="40" />
+        <circle class="timeout-ring" r="48" />
+        <circle class="node-circle" r="40" />
+        <text class="node-label" y="0">A</text>
+        <text class="node-sub" y="68">Follower</text>
+      </g>
+      <g class="node" id="node-b" data-state="follower" transform="translate(620 280)">
+        <circle class="pulse" r="40" />
+        <circle class="timeout-ring" r="48" />
+        <circle class="node-circle" r="40" />
+        <text class="node-label" y="0">B</text>
+        <text class="node-sub" y="68">Follower</text>
+      </g>
+    </svg>
+  </div>
+
+  <!--
+    复制到 demos/<slug>.html 后：
+    1. 改第一行 META：slug 必须与文件名一致。
+    2. 画布固定 1000×560，内容留在四边 40px 安全区内。
+    3. 节点/连线先声明好，renderStep 里只切 class / data-state / transform。
+    4. renderStep 必须幂等：从任意步骤跳到 i，结果都要一致。
+    5. 最后执行 node scripts/build.mjs 自检。
+  -->
+  <script>
+    (function () {
+      "use strict";
+
+      var LABELS = { follower: "Follower", leader: "Leader", candidate: "Candidate", crashed: "失联" };
+
+      window.DEMO_CONFIG = {
+        title: "示例演示",
+        category: "示例",
+        steps: [
+          {
+            title: "1. 初始状态",
+            desc: "两个节点都是 Follower，彼此之间没有消息。",
+            duration: 2500
+          },
+          {
+            title: "2. A 成为 Leader",
+            desc: "A 赢得选举，开始向 B 发送心跳；B 保持 Follower。",
+            duration: 3000
+          }
+        ],
+        renderStep: function (index) {
+          var stateA = index === 0 ? "follower" : "leader";
+          var nodeA = document.getElementById("node-a");
+          var nodeB = document.getElementById("node-b");
+          var edge = document.getElementById("edge-a-b");
+
+          if (nodeA) {
+            nodeA.setAttribute("data-state", stateA);
+            nodeA.querySelector(".node-sub").textContent = LABELS[stateA];
+          }
+          if (nodeB) nodeB.setAttribute("data-state", "follower");
+          if (edge) edge.classList.toggle("is-visible", index === 1);
+        }
+      };
+    })();
+  </script>
+  <script src="../shared/player.js"></script>
+</body>
+</html>

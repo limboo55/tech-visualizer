@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tech Visualizer · 技术原理动画</title>
+  <meta name="description" content="深色技术风、状态机驱动的交互式 HTML/SVG 原理动画集合。" />
+  <link rel="stylesheet" href="./shared/theme.css" />
+</head>
+<body>
+  <header class="landing-header">
+    <div>
+      <p class="eyebrow">Tech Visualizer</p>
+      <h1>技术原理，一帧一帧看懂</h1>
+      <p class="lede">状态机驱动的交互式讲解：播放、暂停、逐步跳转，支持深链分享与嵌入模式。</p>
+    </div>
+    <div class="landing-stats"><span id="count">0</span> 个演示</div>
+  </header>
+
+  <main class="landing-main">
+    <div class="landing-toolbar">
+      <input id="search" class="search" type="search" placeholder="搜索标题、分类或关键词…" aria-label="搜索演示" autocomplete="off" />
+      <div id="chips" class="chips" role="group" aria-label="按分类筛选"></div>
+    </div>
+
+    <div id="grid" class="demo-grid"></div>
+    <p id="empty" class="empty" hidden>没有匹配的演示。</p>
+    <div id="error" class="notice" hidden></div>
+
+    <noscript>
+      <p class="notice">这个页面需要 JavaScript 才能读取演示清单。</p>
+    </noscript>
+  </main>
+
+  <footer class="landing-footer">
+    Built with the Tech Visualizer skill · 纯静态，无外部依赖
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var grid = document.getElementById("grid");
+      var chips = document.getElementById("chips");
+      var search = document.getElementById("search");
+      var empty = document.getElementById("empty");
+      var error = document.getElementById("error");
+      var count = document.getElementById("count");
+
+      var demos = [];
+      var activeCategory = "全部";
+
+      function el(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text != null) node.textContent = text;
+        return node;
+      }
+
+      function render() {
+        var query = search.value.trim().toLowerCase();
+        var list = demos.filter(function (demo) {
+          var matchCategory = activeCategory === "全部" || demo.category === activeCategory;
+          var haystack = [demo.title, demo.category, demo.summary, demo.slug]
+            .join(" ")
+            .toLowerCase();
+          return matchCategory && (!query || haystack.indexOf(query) !== -1);
+        });
+
+        grid.textContent = "";
+        list.forEach(function (demo) {
+          var card = el("a", "demo-card");
+          card.href = demo.path;
+
+          var top = el("div", "demo-card-top");
+          top.appendChild(el("span", "tag", demo.category || "未分类"));
+          top.appendChild(el("span", "demo-date", demo.date || ""));
+          card.appendChild(top);
+
+          card.appendChild(el("h2", "", demo.title));
+          card.appendChild(el("p", "", demo.summary));
+          card.appendChild(el("span", "demo-card-cta", "打开演示 →"));
+          grid.appendChild(card);
+        });
+
+        empty.hidden = list.length !== 0;
+        count.textContent = String(demos.length);
+      }
+
+      function renderChips() {
+        var categories = ["全部"];
+        demos.forEach(function (demo) {
+          if (demo.category && categories.indexOf(demo.category) === -1) {
+            categories.push(demo.category);
+          }
+        });
+
+        chips.textContent = "";
+        categories.forEach(function (category) {
+          var chip = el("button", "chip" + (category === activeCategory ? " is-active" : ""), category);
+          chip.type = "button";
+          chip.addEventListener("click", function () {
+            activeCategory = category;
+            renderChips();
+            render();
+          });
+          chips.appendChild(chip);
+        });
+      }
+
+      search.addEventListener("input", render);
+
+      fetch("./manifest.json", { cache: "no-cache" })
+        .then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        })
+        .then(function (data) {
+          demos = Array.isArray(data) ? data : [];
+          renderChips();
+          render();
+        })
+        .catch(function (err) {
+          error.hidden = false;
+          error.textContent =
+            "读取 manifest.json 失败：" + err.message +
+            "。请在项目根目录运行 npm run dev，然后访问 http://localhost:8080。";
+        });
+    })();
+  </script>
+</body>
+</html>

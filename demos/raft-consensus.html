@@ -1,0 +1,231 @@
+<!-- META { "slug": "raft-consensus", "title": "Raft 领导者选举", "category": "分布式", "summary": "拆解 Follower / Candidate / Leader 状态流转与心跳超时机制", "date": "2026-12-20" } -->
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Raft 领导者选举</title>
+  <link rel="stylesheet" href="../shared/theme.css" />
+</head>
+<body>
+  <div id="app">
+    <svg id="stage" class="diagram" viewBox="0 0 1000 560" role="img" aria-labelledby="stage-title stage-desc">
+      <title id="stage-title">Raft 领导者选举示意图</title>
+      <desc id="stage-desc">五个节点在 Follower、Candidate、Leader 之间转换，展示心跳超时、拉票与多数票当选。</desc>
+
+      <defs>
+        <marker id="arrow-vote" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path class="arrow-vote" d="M 0 0 L 10 5 L 0 10 z" />
+        </marker>
+        <marker id="arrow-grant" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path class="arrow-grant" d="M 0 0 L 10 5 L 0 10 z" />
+        </marker>
+      </defs>
+
+      <!-- 当前任期 / 集群状态 -->
+      <g transform="translate(500 76)">
+        <rect class="badge-bg" x="-130" y="-24" width="260" height="48" rx="24" />
+        <text class="badge-text" id="term-text" x="0" y="5" text-anchor="middle">Term 1 · Leader A</text>
+      </g>
+
+      <!-- 心跳广播范围 -->
+      <g class="fade" id="heartbeat-band">
+        <rect class="band" x="58" y="206" width="884" height="172" rx="86" />
+        <text class="band-label" x="500" y="194">AppendEntries · 心跳广播</text>
+      </g>
+
+      <!-- 连线（位于节点下层） -->
+      <g id="edges">
+        <path id="vote-req-b" class="edge" data-kind="vote" d="M460 274 L357 274" marker-end="url(#arrow-vote)" />
+        <path id="vote-req-d" class="edge" data-kind="vote" d="M540 274 L643 274" marker-end="url(#arrow-vote)" />
+        <path id="vote-grant-b" class="edge" data-kind="grant" d="M355 294 L458 294" marker-end="url(#arrow-grant)" />
+        <path id="vote-grant-d" class="edge" data-kind="grant" d="M645 294 L542 294" marker-end="url(#arrow-grant)" />
+      </g>
+
+      <!-- 五个节点：固定 DOM，靠 data-state 切换样式 -->
+      <g class="node" id="node-A" data-state="leader" transform="translate(130 280)">
+        <circle class="pulse" r="40" />
+        <circle class="timeout-ring" r="48" />
+        <circle class="node-circle" r="40" />
+        <text class="node-label" y="0">A</text>
+        <text class="node-sub" y="68">Leader</text>
+      </g>
+      <g class="node" id="node-B" data-state="follower" transform="translate(315 280)">
+        <circle class="pulse" r="40" />
+        <circle class="timeout-ring" r="48" />
+        <circle class="node-circle" r="40" />
+        <text class="node-label" y="0">B</text>
+        <text class="node-sub" y="68">Follower</text>
+      </g>
+      <g class="node" id="node-C" data-state="follower" transform="translate(500 280)">
+        <circle class="pulse" r="40" />
+        <circle class="timeout-ring" r="48" />
+        <circle class="node-circle" r="40" />
+        <text class="node-label" y="0">C</text>
+        <text class="node-sub" y="68">Follower</text>
+      </g>
+      <g class="node" id="node-D" data-state="follower" transform="translate(685 280)">
+        <circle class="pulse" r="40" />
+        <circle class="timeout-ring" r="48" />
+        <circle class="node-circle" r="40" />
+        <text class="node-label" y="0">D</text>
+        <text class="node-sub" y="68">Follower</text>
+      </g>
+      <g class="node" id="node-E" data-state="follower" transform="translate(870 280)">
+        <circle class="pulse" r="40" />
+        <circle class="timeout-ring" r="48" />
+        <circle class="node-circle" r="40" />
+        <text class="node-label" y="0">E</text>
+        <text class="node-sub" y="68">Follower</text>
+      </g>
+
+      <!-- 拉票 / 投票标签 -->
+      <g class="fade" id="label-req-b"><text class="arrow-label" x="407" y="258">RequestVote</text></g>
+      <g class="fade" id="label-req-d"><text class="arrow-label" x="593" y="258">RequestVote</text></g>
+      <g class="fade" id="label-grant-b"><text class="arrow-label" x="407" y="316">同意</text></g>
+      <g class="fade" id="label-grant-d"><text class="arrow-label" x="593" y="316">同意</text></g>
+
+      <!-- 多数票标记 -->
+      <g class="fade" id="check-B">
+        <circle class="check-bg" cx="315" cy="205" r="14" />
+        <text class="check-mark" x="315" y="210">✓</text>
+      </g>
+      <g class="fade" id="check-C">
+        <circle class="check-bg" cx="500" cy="205" r="14" />
+        <text class="check-mark" x="500" y="210">✓</text>
+      </g>
+      <g class="fade" id="check-D">
+        <circle class="check-bg" cx="685" cy="205" r="14" />
+        <text class="check-mark" x="685" y="210">✓</text>
+      </g>
+
+      <!-- 状态图例 -->
+      <g class="legend" aria-hidden="true">
+        <g transform="translate(280 470)">
+          <circle class="legend-dot legend-leader" r="7" />
+          <text x="14" y="5">Leader / 心跳</text>
+        </g>
+        <g transform="translate(420 470)">
+          <circle class="legend-dot legend-candidate" r="7" />
+          <text x="14" y="5">Candidate</text>
+        </g>
+        <g transform="translate(550 470)">
+          <circle class="legend-dot legend-follower" r="7" />
+          <text x="14" y="5">Follower</text>
+        </g>
+        <g transform="translate(680 470)">
+          <circle class="legend-dot legend-crashed" r="7" />
+          <text x="14" y="5">失联</text>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      var NODE_IDS = ["A", "B", "C", "D", "E"];
+      var STATE_LABELS = {
+        follower: "Follower",
+        candidate: "Candidate",
+        leader: "Leader",
+        crashed: "失联"
+      };
+
+      var STATES = [
+        { A: "leader", B: "follower", C: "follower", D: "follower", E: "follower" },
+        { A: "crashed", B: "follower", C: "follower", D: "follower", E: "follower" },
+        { A: "crashed", B: "follower", C: "candidate", D: "follower", E: "follower" },
+        { A: "crashed", B: "follower", C: "candidate", D: "follower", E: "follower" },
+        { A: "crashed", B: "follower", C: "leader", D: "follower", E: "follower" },
+        { A: "follower", B: "follower", C: "leader", D: "follower", E: "follower" }
+      ];
+
+      var BADGES = [
+        "Term 1 · Leader A",
+        "Term 1 · 心跳中断",
+        "Term 2 · C 竞选",
+        "Term 2 · C 拉票",
+        "Term 2 · Leader C",
+        "Term 2 · 集群稳定"
+      ];
+
+      function show(id, visible) {
+        var el = document.getElementById(id);
+        if (el) el.classList.toggle("is-visible", !!visible);
+      }
+
+      window.DEMO_CONFIG = {
+        title: "Raft 领导者选举",
+        category: "分布式",
+        steps: [
+          {
+            title: "1. 稳定期：Leader 心跳",
+            desc: "A 是 Term 1 的 Leader，周期性向 B–E 广播 AppendEntries 心跳，所有节点保持 Follower。",
+            duration: 2600
+          },
+          {
+            title: "2. Leader 失联",
+            desc: "A 宕机或网络分区，心跳中断。各 Follower 的选举超时计时器开始独立倒计时。",
+            duration: 3000
+          },
+          {
+            title: "3. 选举超时：C 成为 Candidate",
+            desc: "C 的随机超时最先到期：term 加 1，投票给自己，并准备向其他节点发送 RequestVote。",
+            duration: 2800
+          },
+          {
+            title: "4. 拉票：RequestVote",
+            desc: "C 向 B、D 拉票。自票 + 两张同意票即可达到 3/5 的多数派，无需等待全部节点。",
+            duration: 3200
+          },
+          {
+            title: "5. 获得多数票：C 当选 Leader",
+            desc: "C 拿到 3/5 票（含自票），Term 2 的 Leader 正式上任，开始发送心跳。",
+            duration: 3000
+          },
+          {
+            title: "6. 新任期心跳恢复",
+            desc: "C 广播带新 term 的 AppendEntries；B、D、E 重置超时计时器，集群重新稳定。A 恢复后收到更高 term 会退回 Follower。",
+            duration: 3400
+          }
+        ],
+        renderStep: function (index) {
+          var states = STATES[index] || STATES[0];
+
+          NODE_IDS.forEach(function (id) {
+            var node = document.getElementById("node-" + id);
+            if (!node) return;
+            var st = states[id];
+            node.setAttribute("data-state", st);
+            node.setAttribute("data-timeout", index === 1 && id !== "A" ? "1" : "0");
+            var sub = node.querySelector(".node-sub");
+            if (sub) sub.textContent = STATE_LABELS[st] || st;
+          });
+
+          var termText = document.getElementById("term-text");
+          if (termText) termText.textContent = BADGES[index] || BADGES[0];
+
+          show("heartbeat-band", index === 0 || index === 5);
+
+          show("vote-req-b", index === 3 || index === 4);
+          show("vote-req-d", index === 3 || index === 4);
+          show("label-req-b", index === 3);
+          show("label-req-d", index === 3);
+
+          show("vote-grant-b", index === 4);
+          show("vote-grant-d", index === 4);
+          show("label-grant-b", index === 4);
+          show("label-grant-d", index === 4);
+
+          show("check-B", index === 4);
+          show("check-C", index === 4);
+          show("check-D", index === 4);
+        }
+      };
+    })();
+  </script>
+  <script src="../shared/player.js"></script>
+</body>
+</html>

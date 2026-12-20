@@ -1,0 +1,10 @@
+[
+  {
+    "slug": "raft-consensus",
+    "title": "Raft 领导者选举",
+    "category": "分布式",
+    "summary": "拆解 Follower / Candidate / Leader 状态流转与心跳超时机制",
+    "date": "2026-12-20",
+    "path": "./demos/raft-consensus.html"
+  }
+]
